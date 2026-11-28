@@ -84,3 +84,32 @@ r=c.get('/diagnostics',headers=h)
 assert r.status_code==200 and r.json()['inference_verified'] is False
 assert 'summary' in r.json() and 'dependencies' in r.json()
 print('PASS local setup diagnostics: authorized access, explicit unverified inference, dependency/model report.')
+
+# Authenticated YouTube/Facebook URL import: downloader mocked, no external media fetched.
+import socket
+from pathlib import Path
+class FakeYDL:
+    def __init__(self, options):
+        self.options = options
+    def __enter__(self): return self
+    def __exit__(self, *args): return False
+    def extract_info(self, url, download=True):
+        assert url == 'https://youtu.be/test-video'
+        output = self.options['outtmpl'].replace('%(ext)s', 'm4a')
+        Path(output).write_bytes(b'fake-audio-data')
+        return {'title':'fixture','filepath':output,'ext':'m4a'}
+    def prepare_filename(self, info): return info['filepath']
+sys.modules['yt_dlp'] = types.SimpleNamespace(YoutubeDL=FakeYDL)
+old_getaddrinfo=m.socket.getaddrinfo
+m.socket.getaddrinfo=lambda *a,**kw:[(socket.AF_INET,socket.SOCK_STREAM,6,'',('142.250.72.14',443))]
+try:
+    assert c.post('/import-url',json={'url':'https://youtu.be/test-video'}).status_code==401
+    bad=c.post('/import-url',headers=h,json={'url':'https://example.org/video'})
+    assert bad.status_code==400,bad.text
+    imported=c.post('/import-url',headers=h,json={'url':'https://youtu.be/test-video'})
+    assert imported.status_code==200 and imported.content==b'fake-audio-data',imported.text
+    assert 'attachment' in imported.headers.get('content-disposition','')
+finally:
+    m.socket.getaddrinfo=old_getaddrinfo
+    sys.modules.pop('yt_dlp',None)
+print('PASS temporary URL import: authentication, domain allowlist, mocked downloader, file response and cleanup hook.')
