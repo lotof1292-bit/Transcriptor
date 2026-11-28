@@ -28,13 +28,23 @@ Configuración del servidor: `STUDIO_TEXT_MODEL` (por defecto `qwen3:4b`, previa
 
 El servidor procesa una tarea pesada a la vez. Descarga las voces Qwen de memoria antes de pasar a texto o transcripción, y pide a Ollama liberar su modelo al terminar cada consulta. Eso reduce coexistencia de modelos; puede aumentar los tiempos de carga. No se garantiza que todos los modelos quepan en una PC concreta.
 
+## Importación temporal de enlaces en Android
+
+En Premium, el campo de enlace acepta URLs públicas de YouTube y Facebook. También puede recibirlas desde el menú Compartir de Android, incluso si Transcriptor ya está abierto. El usuario pega o comparte el enlace y pulsa Transcribir; la app solicita al servidor propio autenticado la descarga del mejor flujo de audio disponible, sin guardar el video en la galería.
+
+El servidor usa `yt-dlp`, descarga un solo elemento (no una lista), limita el archivo a 100 MB y lo entrega a la app. El archivo del servidor se elimina al terminar la transferencia; Android lo conserva en caché privada solo durante la transcripción y lo elimina al finalizar o si ocurre un error. El servidor propio admite hasta 100 MB por archivo; el envío directo a proveedores de API desde Android conserva el límite de 24 MB de esta versión.
+
+**Requisito actual:** el servidor propio debe estar instalado, accesible y configurado en Ajustes. Si no hay servidor, la app informa que la importación de páginas sociales todavía no está disponible; no requiere instalar Seal ni otra aplicación. El siguiente paso comercial será conectar el importador con el servicio central de Transcriptor, para que el cliente no tenga que configurar su propio servidor.
+
+Solo se admiten enlaces HTTPS públicos de YouTube y Facebook. Videos privados, contenido que requiere iniciar sesión, DRM o restricciones de la plataforma pueden fallar. El usuario debe tener permiso para descargar y procesar el contenido. Si la extracción falla, puede seleccionar el archivo manualmente.
+
 ## Qué funciona en el código entregado
 
 - Editar/pegar texto; copiar, compartir y exportar TXT.
 - Guardado local del proyecto, original conservado y últimas 30 versiones.
 - Borrado desde la app de proyectos, reglas, historial, grabaciones internas, audio generado y credenciales recordadas.
 - Reglas persistentes de búsqueda/reemplazo, palabra completa y mayúsculas.
-- Transcribir un archivo compatible de hasta 24 MB o una URL HTTPS directa sin redirección.
+- Transcribir un archivo compatible de hasta 24 MB por API directa, hasta 100 MB por servidor propio, o importar temporalmente enlaces públicos de YouTube/Facebook con servidor configurado.
 - Reescritura y traducción a un idioma escrito por el usuario, mediante Ollama local u OpenAI, Gemini o Groq con clave propia.
 - Identificación de entidades, protección literal de datos detectados/cifras y revisión semántica.
 - Propuestas con comparación antes/después; aplicar o descartar. Se bloquean propuestas con marcadores perdidos o duplicados. Una revisión sin avisos no garantiza exactitud.
