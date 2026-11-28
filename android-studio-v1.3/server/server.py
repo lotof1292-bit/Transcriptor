@@ -1,7 +1,11 @@
 """Servidor Qwen para Transcriptor Studio. Ejecutar un solo worker."""
 from __future__ import annotations
-import base64, gc, io, os, secrets, threading
+import base64, gc, io, os, secrets, threading, shutil, socket, tempfile
 from typing import Literal
+from pathlib import Path
+from urllib.parse import urlsplit
+from starlette.background import BackgroundTask
+from fastapi.responses import FileResponse
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -42,6 +46,90 @@ async def max_body(request, call_next):
     if request.method == 'POST' and (size <= 0 or size > 26 * 1024 * 1024):
         return Response('Request size not supported', status_code=413)
     return await call_next(request)
+
+
+class ImportURL(BaseModel):
+    url: str = Field(min_length=10, max_length=4096)
+
+def validate_import_url(value: str) -> str:
+    parsed = urlsplit(value.strip())
+    host = (parsed.hostname or '').lower().rstrip('.')
+    allowed = ('youtube.com', 'youtu.be', 'facebook.com', 'fb.watch')
+    if parsed.scheme != 'https' or not host or parsed.username or parsed.password:
+        raise HTTPException(400, 'Usa un enlace HTTPS público de YouTube o Facebook.')
+    if not any(host == domain or host.endswith('.' + domain) for domain in allowed):
+        raise HTTPException(400, 'Por ahora solo se admiten enlaces de YouTube y Facebook.')
+    try:
+        addresses = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
+        if not addresses or any(not __import__('ipaddress').ip_address(ip).is_global for ip in addresses):
+            raise HTTPException(400, 'El enlace no apunta a un servidor público.')
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, 'No se pudo validar el dominio del enlace.') from exc
+    return value.strip()
+
+@app.post('/import-url')
+def import_url(data: ImportURL, authorization: str | None = Header(None)):
+    authorize(authorization)
+    url = validate_import_url(data.url)
+    folder = Path(tempfile.mkdtemp(prefix='transcriptor-import-'))
+    try:
+        import yt_dlp
+        max_bytes = 100 * 1024 * 1024
+        def progress(hook):
+            if hook.get('status') == 'downloading':
+                if int(hook.get('downloaded_bytes') or 0) > max_bytes:
+                    raise RuntimeError('La descarga superó el límite temporal de 100 MB.')
+                if shutil.disk_usage(folder).free < 100 * 1024 * 1024:
+                    raise RuntimeError('Queda poco espacio libre; se canceló la descarga.')
+        options = {
+            'format': 'bestaudio/best',
+            'outtmpl': str(folder / 'media.%(ext)s'),
+            'noplaylist': True,
+            'quiet': True,
+            'no_warnings': True,
+            'restrictfilenames': True,
+            'socket_timeout': 30,
+            'retries': 2,
+            'fragment_retries': 2,
+            'max_filesize': max_bytes,
+            'progress_hooks': [progress],
+        }
+        with yt_dlp.YoutubeDL(options) as downloader:
+            info = downloader.extract_info(url, download=True)
+            candidates = [info.get('filepath')]
+            candidates.extend(item.get('filepath') for item in (info.get('requested_downloads') or []))
+            try:
+                candidates.append(downloader.prepare_filename(info))
+            except Exception:
+                pass
+        media = next((Path(item) for item in candidates if item and Path(item).is_file()), None)
+        if media is None:
+            matches = [item for item in folder.iterdir() if item.is_file()]
+            media = matches[0] if len(matches) == 1 else None
+        if media is None or media.stat().st_size == 0:
+            raise HTTPException(502, 'La plataforma no entregó un archivo descargable.')
+        if media.stat().st_size > max_bytes:
+            raise HTTPException(413, 'El contenido supera el límite temporal de 100 MB.')
+        safe_name = 'contenido' + (media.suffix.lower() or '.media')
+        return FileResponse(
+            media,
+            media_type='application/octet-stream',
+            filename=safe_name,
+            background=BackgroundTask(shutil.rmtree, folder, ignore_errors=True),
+        )
+    except HTTPException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    except Exception as exc:
+        shutil.rmtree(folder, ignore_errors=True)
+        detail = str(exc).strip()
+        raise HTTPException(
+            502,
+            'No se pudo descargar ese enlace. Puede ser privado, estar restringido o requerir acceso. '
+            'También puedes importar el archivo manualmente. ' + detail[:500],
+        ) from exc
 
 @app.get('/live')
 def live():
