@@ -96,7 +96,7 @@ class FakeYDL:
     def __enter__(self): return self
     def __exit__(self, *args): return False
     def extract_info(self, url, download=True):
-        assert url == 'https://youtu.be/test-video'
+        assert url in ('https://youtu.be/test-video', 'https://www.facebook.com/watch/?v=123')
         output = self.options['outtmpl'].replace('%(ext)s', 'm4a')
         Path(output).write_bytes(b'fake-audio-data')
         return {'title':'fixture','filepath':output,'ext':'m4a'}
@@ -112,6 +112,9 @@ try:
     assert imported.status_code==200 and imported.content==b'fake-audio-data',imported.text
     assert 'attachment' in imported.headers.get('content-disposition','')
     assert import_dirs and not import_dirs[0].exists(), 'temporary server download folder was not removed'
+    facebook=c.post('/import-url',headers=h,json={'url':'https://www.facebook.com/watch/?v=123'})
+    assert facebook.status_code==200 and facebook.content==b'fake-audio-data',facebook.text
+    assert not import_dirs[-1].exists(), 'Facebook temporary folder was not removed'
 finally:
     m.socket.getaddrinfo=old_getaddrinfo
     sys.modules.pop('yt_dlp',None)
