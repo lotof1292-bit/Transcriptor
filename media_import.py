@@ -62,14 +62,18 @@ def download_media_to_temp(url: str, destination: str, status_callback=None):
         )
 
     def report_progress(data):
-        if not status_callback:
-            return
         state = data.get("status")
         if state == "downloading":
-            percent = (data.get("_percent_str") or "").strip()
-            speed = (data.get("_speed_str") or "").strip()
-            status_callback(f"Descargando temporalmente… {percent} {speed}".strip())
-        elif state == "finished":
+            downloaded = int(data.get("downloaded_bytes") or 0)
+            if downloaded > MAX_DOWNLOAD_BYTES:
+                raise MediaImportError("La descarga superó el límite temporal de 1 GB y se canceló.")
+            if shutil.disk_usage(target_dir).free < MIN_FREE_BYTES:
+                raise MediaImportError("Queda poco espacio libre; se canceló la descarga para proteger el equipo.")
+            if status_callback:
+                percent = (data.get("_percent_str") or "").strip()
+                speed = (data.get("_speed_str") or "").strip()
+                status_callback(f"Descargando temporalmente… {percent} {speed}".strip())
+        elif state == "finished" and status_callback:
             status_callback("Descarga recibida. Verificando archivo…")
 
     try:
