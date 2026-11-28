@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
  File downloadSocialMedia(String value,JSONObject p)throws Exception{
   if(p.optString("server").trim().isEmpty())
    throw new IOException("Para importar páginas de YouTube o Facebook, esta versión necesita el servidor de Transcriptor conectado. No necesitas otra aplicación; la conexión automática al servidor central todavía está pendiente.");
-  File target=File.createTempFile("transcriptor-import-",".media",getCacheDir());
+  File target=null;
   HttpURLConnection c=null;
   try{
    progress("Obteniendo el video o audio desde el enlace…");
@@ -84,6 +84,10 @@ public class MainActivity extends Activity {
     java.util.regex.Matcher match=java.util.regex.Pattern.compile("filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)").matcher(disposition);
     if(match.find()){String encoded=match.group(1)!=null?match.group(1):match.group(2);try{name=java.net.URLDecoder.decode(encoded,"UTF-8");}catch(Exception ignored){}}
    }
+   String suffix=".m4a";
+   int dot=name.lastIndexOf('.');
+   if(dot>=0){String candidate=name.substring(dot).toLowerCase(Locale.ROOT);if(candidate.matches("\\.(m4a|mp3|wav|webm|mp4|mpeg|mpga|opus|ogg|flac|aac)"))suffix=candidate;}
+   target=File.createTempFile("transcriptor-import-",suffix,getCacheDir());
    long length=c.getContentLengthLong();
    if(length>MAX_IMPORTED_MEDIA)throw new IOException("El archivo supera el límite temporal de 100 MB.");
    try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(target)){copy(in,out,MAX_IMPORTED_MEDIA);}
@@ -91,7 +95,7 @@ public class MainActivity extends Activity {
    downloadedImport=target;
    progress("Descarga temporal completada. Preparando la transcripción…");
    return target;
-  }catch(Exception e){target.delete();throw e;}
+  }catch(Exception e){if(target!=null)target.delete();throw e;}
   finally{if(c!=null){c.disconnect();active=null;}}
  }
  JSONObject transcribe(Uri chosen,String filename,String mime,JSONObject p,String secret)throws Exception{
