@@ -88,9 +88,11 @@ print('PASS local setup diagnostics: authorized access, explicit unverified infe
 # Authenticated YouTube/Facebook URL import: downloader mocked, no external media fetched.
 import socket
 from pathlib import Path
+import_dirs=[]
 class FakeYDL:
     def __init__(self, options):
         self.options = options
+        import_dirs.append(Path(options['outtmpl']).parent)
     def __enter__(self): return self
     def __exit__(self, *args): return False
     def extract_info(self, url, download=True):
@@ -109,6 +111,7 @@ try:
     imported=c.post('/import-url',headers=h,json={'url':'https://youtu.be/test-video'})
     assert imported.status_code==200 and imported.content==b'fake-audio-data',imported.text
     assert 'attachment' in imported.headers.get('content-disposition','')
+    assert import_dirs and not import_dirs[0].exists(), 'temporary server download folder was not removed'
 finally:
     m.socket.getaddrinfo=old_getaddrinfo
     sys.modules.pop('yt_dlp',None)
