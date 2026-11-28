@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
    String disposition=c.getHeaderField("Content-Disposition");
    String name="contenido.m4a";
    if(disposition!=null){
-    java.util.regex.Matcher match=java.util.regex.Pattern.compile("filename\*=UTF-8''([^;]+)|filename=\"?([^\";]+)").matcher(disposition);
+     java.util.regex.Matcher match=java.util.regex.Pattern.compile("filename=\"?([^\";]+)").matcher(disposition);
     if(match.find()){String encoded=match.group(1)!=null?match.group(1):match.group(2);try{name=java.net.URLDecoder.decode(encoded,"UTF-8");}catch(Exception ignored){}}
    }
    String suffix=".m4a";
