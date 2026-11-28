@@ -43,7 +43,8 @@ async def max_body(request, call_next):
         size = int(raw)
     except ValueError:
         return Response('Invalid content length', status_code=400)
-    if request.method == 'POST' and (size <= 0 or size > 26 * 1024 * 1024):
+    limit = 105 * 1024 * 1024 if request.url.path == '/transcribe' else 26 * 1024 * 1024
+    if request.method == 'POST' and (size <= 0 or size > limit):
         return Response('Request size not supported', status_code=413)
     return await call_next(request)
 
@@ -310,8 +311,8 @@ async def transcribe_local(request: Request, authorization: str | None = Header(
             length=0
             async for chunk in request.stream():
                 length+=len(chunk)
-                if length>24*1024*1024:
-                    raise HTTPException(413, 'El máximo de esta versión es 24 MB por archivo.')
+                if length>100*1024*1024:
+                    raise HTTPException(413, 'El máximo de esta versión es 100 MB por archivo.')
                 temp.write(chunk)
         if length==0:
             raise HTTPException(400, 'El archivo está vacío')
