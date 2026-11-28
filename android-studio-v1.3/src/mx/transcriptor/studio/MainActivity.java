@@ -71,8 +71,11 @@ public class MainActivity extends Activity {
   HttpURLConnection c=null;
   try{
    progress("Obteniendo el video o audio desde el enlace…");
-   String endpoint="/import-url?url="+URLEncoder.encode(value,"UTF-8");
-   c=ownConnection(p,endpoint,"GET");
+   c=ownConnection(p,"/import-url","POST");
+   c.setRequestProperty("Content-Type","application/json");
+   byte[] payload=new JSONObject().put("url",value).toString().getBytes("UTF-8");
+   c.setFixedLengthStreamingMode(payload.length);
+   try(OutputStream request=c.getOutputStream()){request.write(payload);}
    int code=c.getResponseCode();
    if(code>=300)throw new IOException(ownError(c));
    String disposition=c.getHeaderField("Content-Disposition");
