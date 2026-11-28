@@ -27,6 +27,24 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
+## Importación temporal de enlaces
+
+La aplicación acepta enlaces públicos compatibles con `yt-dlp`. Al transcribir una URL:
+
+1. Valida que el enlace sea HTTP o HTTPS y no apunte a una dirección local.
+2. Descarga un único elemento (no una lista completa) en una carpeta temporal.
+3. Limita la descarga a 1 GB y cancela si el espacio libre baja de 100 MB.
+4. Si FFmpeg está instalado, prepara un WAV mono de 16 kHz para Whisper.
+5. Elimina los archivos temporales al finalizar la transcripción o si ocurre un error.
+
+Los enlaces privados, que requieren iniciar sesión, DRM o restricciones de la plataforma pueden fallar. En ese caso, importa un archivo al que tengas acceso y permiso de uso. La extracción depende de los cambios de cada plataforma y de la versión de `yt-dlp`.
+
+Para ejecutar las pruebas de validación de enlaces desde el entorno de desarrollo:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
 ## Modelos locales
 
 La primera transcripción descarga el modelo Whisper seleccionado. Las funciones de resumen y traducción descargan una vez el modelo `Qwen3-0.6B-Q4_K_M.gguf` y lo guardan en `%LOCALAPPDATA%\Transcriptor\models`. Los usos posteriores pueden funcionar sin conexión.
