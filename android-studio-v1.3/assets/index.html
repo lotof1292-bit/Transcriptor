@@ -493,14 +493,17 @@
           <input
             id="url"
             type="url"
-            placeholder="O pega la URL HTTPS directa del archivo"
+            placeholder="Pega aquí un enlace de YouTube o Facebook"
+            autocomplete="url"
+            inputmode="url"
           />
           <p class="hint">
-            Las páginas de YouTube y Facebook aún requieren descargar el archivo
-            primero.
+            También puedes compartir el enlace desde otra aplicación. Transcriptor
+            lo descargará temporalmente y preparará el audio automáticamente.
+            Admite enlaces públicos; el contenido privado o restringido puede fallar.
           </p>
           <button id="transcribe" class="lime" style="width: 100%">
-            PRO · Transcribir archivo / URL</button
+            PRO · Transcribir enlace o archivo</button
           ><label class="check"
             ><input type="checkbox" id="autoRules" />Aplicar mis reemplazos
             después de transcribir</label
@@ -1139,6 +1142,31 @@
         error ? p.reject(new Error(error)) : p.resolve(data || {});
       };
       window.nativeProgress = (m) => notify(m, true);
+      function receiveSharedUrl(value) {
+        const url = String(value || "").trim();
+        if (!/^https:\/\//i.test(url)) {
+          notify("El enlace compartido no es una URL HTTPS válida.");
+          return;
+        }
+        $("url").value = url;
+        if (selected) {
+          selected = false;
+          native("clearFile").catch(() => {});
+          $("clearFile").classList.add("hidden");
+          $("fileName").textContent = "Enlace listo para importar";
+        }
+        tab("text");
+        notify("Enlace recibido. Pulsa Transcribir para continuar.");
+        persist();
+      }
+      window.receiveSharedUrl = receiveSharedUrl;
+      window.receiveSharedFile = (name) => {
+        selected = true;
+        $("fileName").textContent = name || "Archivo compartido";
+        $("clearFile").classList.remove("hidden");
+        tab("text");
+        notify("Archivo recibido. Ya puedes transcribirlo.");
+      };
       let toastTimer;
       function notify(message, active = false) {
         clearTimeout(toastTimer);
@@ -1853,7 +1881,7 @@
           }
           if (r.shared) {
             if (/^https:\/\//i.test(r.shared.trim()))
-              $("url").value = r.shared.trim();
+              receiveSharedUrl(r.shared);
             else {
               snapshot("Antes de importar texto compartido");
               $("editor").value = r.shared;
@@ -1885,6 +1913,15 @@
       }
       for (const b of document.querySelectorAll("nav button"))
         b.onclick = () => tab(b.dataset.tab);
+      $("url").addEventListener("input", () => {
+        if (selected) {
+          selected = false;
+          native("clearFile").catch(() => {});
+          $("clearFile").classList.add("hidden");
+          $("fileName").textContent = "Enlace listo para importar";
+        }
+        schedule();
+      });
       $("editor").oninput = schedule;
       for (const id of [
         "apiCompany",
