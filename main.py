@@ -8,6 +8,7 @@ import re
 import subprocess
 import os
 from pathlib import Path
+from media_import import download_media_to_temp, extract_audio_for_transcription
 
 from PySide6.QtCore import QThread, Signal, Qt, QTimer
 from PySide6.QtWidgets import (
@@ -171,13 +172,20 @@ class TranscriptionWorker(QThread):
         try:
             media_path = self.source
             if self.is_url:
-                self.status.emit("Descargando audio del enlace…")
-                import yt_dlp
                 temp_dir = tempfile.TemporaryDirectory(prefix="transcriptor_")
-                template = str(Path(temp_dir.name) / "media.%(ext)s")
-                with yt_dlp.YoutubeDL({"format": "bestaudio/best", "outtmpl": template, "noplaylist": True, "quiet": True}) as dl:
-                    info = dl.extract_info(self.source, download=True)
-                    media_path = dl.prepare_filename(info)
+                self.status.emit("Validando enlace y espacio disponible…")
+                media_path, info = download_media_to_temp(
+                    self.source,
+                    temp_dir.name,
+                    status_callback=self.status.emit,
+                )
+                title = info.get("title") or info.get("webpage_url") or "contenido"
+                self.status.emit(f"Descarga temporal completada: {title}. Preparando audio…")
+                media_path = extract_audio_for_transcription(
+                    media_path,
+                    temp_dir.name,
+                    status_callback=self.status.emit,
+                )
             self.status.emit(f"Cargando Whisper ({self.model_name}); la primera descarga puede tardar…")
             from faster_whisper import WhisperModel
             model = WhisperModel(
