@@ -51,4 +51,4 @@ jobs:
       - name: Validate Android interface JavaScript syntax
         working-directory: android-studio-v1.3
         run: |
-          node -e 'const fs=require("fs"); const html=fs.readFileSync("assets/index.html","utf8"); const scripts=[...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]; if(!scripts.length) throw new Error("No inline scripts found"); for(const [,source] of scripts) new Function(source); console.log("Inline Android UI scripts: syntax OK");'
+          node -e 'const fs=require("fs"); const html=fs.readFileSync("assets/index.html","utf8"); const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]; if(!scripts.length) throw new Error("No inline scripts found"); for(const [,source] of scripts) new Function(source); console.log("Inline Android UI scripts: syntax OK");'
