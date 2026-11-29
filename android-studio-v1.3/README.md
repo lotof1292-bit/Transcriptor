@@ -45,6 +45,7 @@ Solo se admiten enlaces HTTPS públicos de YouTube y Facebook. Videos privados, 
 - Borrado desde la app de proyectos, reglas, historial, grabaciones internas, audio generado y credenciales recordadas.
 - Reglas persistentes de búsqueda/reemplazo, palabra completa y mayúsculas.
 - Transcribir un archivo compatible de hasta 24 MB por API directa, hasta 100 MB por servidor propio, o importar temporalmente enlaces públicos de YouTube/Facebook con servidor configurado.
+- En transcripciones del servidor local, conservar segmentos con tiempos de inicio y fin; la app los muestra en una sección separada y los guarda dentro del proyecto sin ensuciar el texto editable. La API directa puede no entregar segmentos temporizados en esta versión.
 - Reescritura y traducción a un idioma escrito por el usuario, mediante Ollama local u OpenAI, Gemini o Groq con clave propia.
 - Identificación de entidades, protección literal de datos detectados/cifras y revisión semántica.
 - Propuestas con comparación antes/después; aplicar o descartar. Se bloquean propuestas con marcadores perdidos o duplicados. Una revisión sin avisos no garantiza exactitud.
