@@ -48,6 +48,23 @@ jobs:
         run: |
           mkdir -p /tmp/transcriptor-classes
           javac -source 8 -target 8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d /tmp/transcriptor-classes src/mx/transcriptor/studio/*.java
+      - name: Build installable test APK
+        working-directory: android-studio-v1.3
+        env:
+          STUDIO_SDK: ${{ env.ANDROID_HOME }}
+          STUDIO_KEYSTORE: /tmp/transcriptor-ci.jks
+          STUDIO_KEY_ALIAS: transcriptor-ci
+          STUDIO_STORE_PASSWORD: test-only-password
+        run: |
+          keytool -genkeypair -v -keystore /tmp/transcriptor-ci.jks -storepass test-only-password -keypass test-only-password -alias transcriptor-ci -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Transcriptor CI"
+          bash build.sh
+      - name: Upload installable test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: transcriptor-android-test-apk
+          path: android-studio-v1.3/Transcriptor-Studio-v1.3.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Validate Android interface JavaScript syntax
         working-directory: android-studio-v1.3
         run: |
