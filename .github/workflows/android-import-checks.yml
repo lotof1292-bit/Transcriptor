@@ -2,18 +2,16 @@ name: Android URL import checks
 # Build grouped Android test APK after import-flow changes.
 
 on:
-  push:
-    branches:
-      - feature/android-importacion-url
-    paths:
-      - "android-studio-v1.3/**"
-      - ".github/workflows/android-import-checks.yml"
   pull_request:
     branches:
       - master
     paths:
       - "android-studio-v1.3/**"
+      - ".github/workflows/android-import-checks.yml"
 
+concurrency:
+  group: android-import-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   server-tests:
     runs-on: ubuntu-latest
