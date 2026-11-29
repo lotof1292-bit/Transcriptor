@@ -545,6 +545,11 @@
               Recuperar original
             </button>
           </details>
+          <details id="segmentsPanel" class="hidden">
+            <summary>Ver transcripción con marcas de tiempo</summary>
+            <p class="hint">Marcas de tiempo generadas por el motor local. La transcripción editable permanece limpia, sin etiquetas añadidas.</p>
+            <pre id="timestampList" class="hint" style="white-space:pre-wrap;max-height:260px;overflow:auto"></pre>
+          </details>
         </div>
         <div class="row">
           <button id="newProject">Nuevo proyecto</button
@@ -1721,6 +1726,7 @@
             "Proyecto " + new Date().toLocaleDateString(),
           text: $("editor").value,
           original: state.original || "",
+          transcriptSegments: Array.isArray(state.transcriptSegments) ? state.transcriptSegments : [],
           history: state.history || [],
           summary: state.summary || "",
           analysisHistory: state.analysisHistory || [],
@@ -1789,6 +1795,8 @@
         snapshot("Antes de cambiar de proyecto");
         state.currentProjectId = p.id;
         state.original = p.original || "";
+        state.transcriptSegments = Array.isArray(p.transcriptSegments) ? p.transcriptSegments : [];
+        renderTimestampSegments(state.transcriptSegments);
         state.history = Array.isArray(p.history) ? p.history : [];
         state.summary = p.summary || "";
         state.analysisHistory = Array.isArray(p.analysisHistory)
@@ -1839,6 +1847,29 @@
             .catch((e) => notify(e.message));
         body.append(area, copy);
       }
+      function renderTimestampSegments(segments) {
+        const panel = $("segmentsPanel");
+        const list = $("timestampList");
+        if (!panel || !list) return;
+        if (!Array.isArray(segments) || !segments.length) {
+          list.textContent = "";
+          panel.classList.add("hidden");
+          return;
+        }
+        const stamp = (value) => {
+          const total = Math.max(0, Number(value) || 0);
+          const hours = Math.floor(total / 3600);
+          const minutes = Math.floor((total % 3600) / 60);
+          const seconds = (total % 60).toFixed(1).padStart(4, "0");
+          return (hours ? String(hours).padStart(2, "0") + ":" : "") +
+            String(minutes).padStart(2, "0") + ":" + seconds;
+        };
+        list.textContent = segments.map((item) =>
+          "[" + stamp(item.start) + " – " + stamp(item.end) + "] " +
+          String(item.text || "").trim()
+        ).join("\\n");
+        panel.classList.remove("hidden");
+      }
       function renderAnalysisHistory() {
         const host = $("analysisHistory");
         host.replaceChildren();
@@ -1869,6 +1900,8 @@
           audioSignature = state.audioSignature || "";
           $("editor").value = state.text || "";
           $("original").value = state.original || "";
+          state.transcriptSegments = Array.isArray(state.transcriptSegments) ? state.transcriptSegments : [];
+          renderTimestampSegments(state.transcriptSegments);
           const s = state.settings || {};
           $("cloudProvider").value =
             (r.keySet ? r.keyProvider : s.provider) || "openai";
@@ -2055,6 +2088,8 @@
             throw new Error("No se detectó voz. Tu texto actual se conserva.");
           snapshot("Antes de nueva transcripción");
           state.original = r.text;
+          state.transcriptSegments = Array.isArray(r.segments) ? r.segments : [];
+          renderTimestampSegments(state.transcriptSegments);
           $("original").value = r.text;
           $("editor").value = r.text;
           snapshot("Transcripción original");
@@ -2120,6 +2155,8 @@
           $("projectName").value = "";
           $("editor").value = "";
           state.original = "";
+          state.transcriptSegments = [];
+          renderTimestampSegments([]);
           $("original").value = "";
           proposal = null;
           $("proposal").classList.add("hidden");

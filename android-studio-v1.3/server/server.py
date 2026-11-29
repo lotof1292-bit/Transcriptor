@@ -325,8 +325,15 @@ async def transcribe_local(request: Request, authorization: str | None = Header(
                 local_files_only=os.environ.get('STUDIO_OFFLINE','0')=='1')
             try:
                 segments,info=model.transcribe(path,beam_size=5,vad_filter=True)
-                text=''.join(s.text for s in segments).strip()
-                return {'text':text,'language':info.language,'engine':'faster-whisper'}
+                rows=[]
+                parts=[]
+                for segment in segments:
+                    phrase=(segment.text or '').strip()
+                    if phrase:
+                        parts.append(phrase)
+                        rows.append({'start':round(float(segment.start),3),'end':round(float(segment.end),3),'text':phrase})
+                text=' '.join(parts).strip()
+                return {'text':text,'language':info.language,'engine':'faster-whisper','segments':rows}
             finally:
                 del model
                 gc.collect()
