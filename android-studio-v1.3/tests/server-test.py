@@ -74,7 +74,7 @@ class Whisper:
 sys.modules['faster_whisper']=types.SimpleNamespace(WhisperModel=Whisper)
 r=c.post('/transcribe',headers={**h,'Content-Type':'application/octet-stream'},content=b'audio-test')
 assert r.status_code==200 and 'Hola servidor local' in r.json()['text'],r.text
-assert r.json()['segments']==[{'start':1.25,'end':2.75,'text':'Hola servidor local'}],r.json()
+assert r.json()['segments']==[{'start':1.25,'end':2.75,'text':'Hola servidor local.'}],r.json()
 assert paths and not os.path.exists(paths[0])
 assert c.post('/transcribe',content=b'audio-test').status_code==401
 print('PASS own-server processing: Ollama routing, no cloud fallback, ASR upload, auth and temporary-file cleanup. Inference mocked.')
