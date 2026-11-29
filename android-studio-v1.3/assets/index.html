@@ -499,9 +499,12 @@
           />
           <p class="hint">
             También puedes compartir el enlace desde otra aplicación. Transcriptor
-            lo descargará temporalmente y preparará el audio automáticamente.
-            Admite enlaces públicos; el contenido privado o restringido puede fallar.
+            lo descargará y preparará el audio automáticamente. Admite enlaces públicos;
+            el contenido privado o restringido puede fallar.
           </p>
+          <label class="check"><input type="checkbox" id="keepImported" />Conservar una copia del archivo original en Transcriptor después de transcribir</label>
+          <p class="hint">Desactivado: elimina los temporales al terminar. Activado: conserva el original en el almacenamiento privado de la app; puedes exportarlo al teléfono.</p>
+          <button id="saveImported" class="small ghost hidden" style="width:100%">Guardar copia conservada en el teléfono</button>
           <button id="transcribe" class="lime" style="width: 100%">
             PRO · Transcribir enlace o archivo</button
           ><label class="check"
@@ -1219,6 +1222,7 @@
           apiCompany: $("apiCompany").value,
           url: $("url").value,
           autoRules: $("autoRules").checked,
+          keepImported: $("keepImported").checked,
           style: $("style").value,
           custom: $("custom").value,
           protected: $("protected").value,
@@ -1354,6 +1358,7 @@
           provider: $("cloudProvider").value,
           server: $("qwenServer").value.trim(),
           serverKey: $("qwenKey").value,
+          keepImported: $("keepImported").checked,
         };
       }
       function providerName(value = $("cloudProvider").value) {
@@ -1893,6 +1898,8 @@
             $("clearFile").classList.remove("hidden");
           }
           if (r.audio) $("audioCard").classList.remove("hidden");
+          if (r.ui && typeof r.ui.keepImported === "boolean") $("keepImported").checked = r.ui.keepImported;
+          if (r.keptImport) { $("saveImported").classList.remove("hidden"); $("saveImported").textContent = "Guardar copia conservada: " + (r.keptName || "archivo original"); }
           $("keyStatus").textContent = keySet
             ? "Clave de " + providerName(r.keyProvider || s.provider) + " configurada · se usa al pulsar una función conectada"
             : "Sin clave configurada";
@@ -2041,6 +2048,7 @@
             consent: settings().consent,
             model: settings().transcribeModel,
             url: $("url").value.trim(),
+            keepImported: $("keepImported").checked,
           });
           if (typeof r.text !== "string" || !r.text.trim())
             throw new Error("No se detectó voz. Tu texto actual se conserva.");
@@ -2065,8 +2073,11 @@
           }
           updateCounts();
           updateStale();
+          if (r.keptImport) { $("saveImported").classList.remove("hidden"); $("saveImported").textContent = "Guardar copia conservada: " + (r.keptName || "archivo original"); notify("Transcripción lista. El archivo original quedó conservado dentro de Transcriptor."); }
+          else { $("saveImported").classList.add("hidden"); }
           await persist();
         });
+      $("saveImported").onclick = () => native("exportImport").then((r) => { if (r.saved) notify("Copia original guardada en el teléfono."); }).catch((e) => notify(e.message));
       $("copy").onclick = () =>
         native("copy", { text: $("editor").value })
           .then(() => notify("Texto copiado"))
