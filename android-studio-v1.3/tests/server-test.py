@@ -70,10 +70,11 @@ class Whisper:
     def transcribe(self,path,**kw):
         paths.append(path)
         assert os.path.exists(path)
-        return [types.SimpleNamespace(text=' Hola servidor local.')],types.SimpleNamespace(language='es')
+        return [types.SimpleNamespace(start=1.25,end=2.75,text=' Hola servidor local.')],types.SimpleNamespace(language='es')
 sys.modules['faster_whisper']=types.SimpleNamespace(WhisperModel=Whisper)
 r=c.post('/transcribe',headers={**h,'Content-Type':'application/octet-stream'},content=b'audio-test')
 assert r.status_code==200 and 'Hola servidor local' in r.json()['text'],r.text
+assert r.json()['segments']==[{'start':1.25,'end':2.75,'text':'Hola servidor local.'}],r.json()
 assert paths and not os.path.exists(paths[0])
 assert c.post('/transcribe',content=b'audio-test').status_code==401
 print('PASS own-server processing: Ollama routing, no cloud fallback, ASR upload, auth and temporary-file cleanup. Inference mocked.')
@@ -84,3 +85,38 @@ r=c.get('/diagnostics',headers=h)
 assert r.status_code==200 and r.json()['inference_verified'] is False
 assert 'summary' in r.json() and 'dependencies' in r.json()
 print('PASS local setup diagnostics: authorized access, explicit unverified inference, dependency/model report.')
+
+# Authenticated YouTube/Facebook URL import: downloader mocked, no external media fetched.
+import socket
+from pathlib import Path
+import_dirs=[]
+class FakeYDL:
+    def __init__(self, options):
+        self.options = options
+        import_dirs.append(Path(options['outtmpl']).parent)
+    def __enter__(self): return self
+    def __exit__(self, *args): return False
+    def extract_info(self, url, download=True):
+        assert url in ('https://youtu.be/test-video', 'https://www.facebook.com/watch/?v=123')
+        output = self.options['outtmpl'].replace('%(ext)s', 'm4a')
+        Path(output).write_bytes(b'fake-audio-data')
+        return {'title':'fixture','filepath':output,'ext':'m4a'}
+    def prepare_filename(self, info): return info['filepath']
+sys.modules['yt_dlp'] = types.SimpleNamespace(YoutubeDL=FakeYDL)
+old_getaddrinfo=m.socket.getaddrinfo
+m.socket.getaddrinfo=lambda *a,**kw:[(socket.AF_INET,socket.SOCK_STREAM,6,'',('142.250.72.14',443))]
+try:
+    assert c.post('/import-url',json={'url':'https://youtu.be/test-video'}).status_code==401
+    bad=c.post('/import-url',headers=h,json={'url':'https://example.org/video'})
+    assert bad.status_code==400,bad.text
+    imported=c.post('/import-url',headers=h,json={'url':'https://youtu.be/test-video'})
+    assert imported.status_code==200 and imported.content==b'fake-audio-data',imported.text
+    assert 'attachment' in imported.headers.get('content-disposition','')
+    assert import_dirs and not import_dirs[0].exists(), 'temporary server download folder was not removed'
+    facebook=c.post('/import-url',headers=h,json={'url':'https://www.facebook.com/watch/?v=123'})
+    assert facebook.status_code==200 and facebook.content==b'fake-audio-data',facebook.text
+    assert not import_dirs[-1].exists(), 'Facebook temporary folder was not removed'
+finally:
+    m.socket.getaddrinfo=old_getaddrinfo
+    sys.modules.pop('yt_dlp',None)
+print('PASS temporary URL import: authentication, domain allowlist, mocked downloader, file response and cleanup hook.')

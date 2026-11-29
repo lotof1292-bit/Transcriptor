@@ -488,19 +488,26 @@
             ><button id="clearFile" class="small ghost hidden">Quitar</button>
           </div>
           <p class="hint" id="fileName">
-            MP3, MP4, M4A, WAV, WEBM o MPEG · hasta 24 MB
+            MP3, MP4, M4A, WAV, WEBM o MPEG · hasta 100 MB con servidor propio
           </p>
           <input
             id="url"
             type="url"
-            placeholder="O pega la URL HTTPS directa del archivo"
+            placeholder="Pega aquí un enlace de YouTube o Facebook"
+            autocomplete="url"
+            inputmode="url"
           />
           <p class="hint">
-            Las páginas de YouTube y Facebook aún requieren descargar el archivo
-            primero.
+            También puedes compartir el enlace desde otra aplicación. Transcriptor
+            lo descargará y preparará el audio automáticamente. Admite enlaces públicos;
+            el contenido privado o restringido puede fallar.
           </p>
+          <label class="check"><input type="checkbox" id="keepImported" />Conservar una copia del archivo original en Transcriptor después de transcribir</label>
+          <p class="hint">Desactivado: elimina los temporales al terminar. Activado: conserva el original en el almacenamiento privado de la app; puedes exportarlo al teléfono.</p>
+          <button id="saveImported" class="small ghost hidden" style="width:100%">Guardar copia conservada en el teléfono</button>
+          <button id="deleteImported" class="small ghost hidden" style="width:100%">Eliminar copia conservada de Transcriptor</button>
           <button id="transcribe" class="lime" style="width: 100%">
-            PRO · Transcribir archivo / URL</button
+            PRO · Transcribir enlace o archivo</button
           ><label class="check"
             ><input type="checkbox" id="autoRules" />Aplicar mis reemplazos
             después de transcribir</label
@@ -537,6 +544,11 @@
             ><button class="ghost" id="restoreOriginal">
               Recuperar original
             </button>
+          </details>
+          <details id="segmentsPanel" class="hidden">
+            <summary>Ver transcripción con marcas de tiempo</summary>
+            <p class="hint">Marcas de tiempo generadas por el motor local. La transcripción editable permanece limpia, sin etiquetas añadidas.</p>
+            <pre id="timestampList" class="hint" style="white-space:pre-wrap;max-height:260px;overflow:auto"></pre>
           </details>
         </div>
         <div class="row">
@@ -1139,6 +1151,31 @@
         error ? p.reject(new Error(error)) : p.resolve(data || {});
       };
       window.nativeProgress = (m) => notify(m, true);
+      function receiveSharedUrl(value) {
+        const url = String(value || "").trim();
+        if (!/^https:\/\//i.test(url)) {
+          notify("El enlace compartido no es una URL HTTPS válida.");
+          return;
+        }
+        $("url").value = url;
+        if (selected) {
+          selected = false;
+          native("clearFile").catch(() => {});
+          $("clearFile").classList.add("hidden");
+          $("fileName").textContent = "Enlace listo para importar";
+        }
+        tab("text");
+        notify("Enlace recibido. Pulsa Transcribir para continuar.");
+        persist();
+      }
+      window.receiveSharedUrl = receiveSharedUrl;
+      window.receiveSharedFile = (name) => {
+        selected = true;
+        $("fileName").textContent = name || "Archivo compartido";
+        $("clearFile").classList.remove("hidden");
+        tab("text");
+        notify("Archivo recibido. Ya puedes transcribirlo.");
+      };
       let toastTimer;
       function notify(message, active = false) {
         clearTimeout(toastTimer);
@@ -1191,6 +1228,7 @@
           apiCompany: $("apiCompany").value,
           url: $("url").value,
           autoRules: $("autoRules").checked,
+          keepImported: $("keepImported").checked,
           style: $("style").value,
           custom: $("custom").value,
           protected: $("protected").value,
@@ -1326,6 +1364,7 @@
           provider: $("cloudProvider").value,
           server: $("qwenServer").value.trim(),
           serverKey: $("qwenKey").value,
+          keepImported: $("keepImported").checked,
         };
       }
       function providerName(value = $("cloudProvider").value) {
@@ -1687,6 +1726,7 @@
             "Proyecto " + new Date().toLocaleDateString(),
           text: $("editor").value,
           original: state.original || "",
+          transcriptSegments: Array.isArray(state.transcriptSegments) ? state.transcriptSegments : [],
           history: state.history || [],
           summary: state.summary || "",
           analysisHistory: state.analysisHistory || [],
@@ -1755,6 +1795,8 @@
         snapshot("Antes de cambiar de proyecto");
         state.currentProjectId = p.id;
         state.original = p.original || "";
+        state.transcriptSegments = Array.isArray(p.transcriptSegments) ? p.transcriptSegments : [];
+        renderTimestampSegments(state.transcriptSegments);
         state.history = Array.isArray(p.history) ? p.history : [];
         state.summary = p.summary || "";
         state.analysisHistory = Array.isArray(p.analysisHistory)
@@ -1805,6 +1847,29 @@
             .catch((e) => notify(e.message));
         body.append(area, copy);
       }
+      function renderTimestampSegments(segments) {
+        const panel = $("segmentsPanel");
+        const list = $("timestampList");
+        if (!panel || !list) return;
+        if (!Array.isArray(segments) || !segments.length) {
+          list.textContent = "";
+          panel.classList.add("hidden");
+          return;
+        }
+        const stamp = (value) => {
+          const total = Math.max(0, Number(value) || 0);
+          const hours = Math.floor(total / 3600);
+          const minutes = Math.floor((total % 3600) / 60);
+          const seconds = (total % 60).toFixed(1).padStart(4, "0");
+          return (hours ? String(hours).padStart(2, "0") + ":" : "") +
+            String(minutes).padStart(2, "0") + ":" + seconds;
+        };
+        list.textContent = segments.map((item) =>
+          "[" + stamp(item.start) + " – " + stamp(item.end) + "] " +
+          String(item.text || "").trim()
+        ).join("\\n");
+        panel.classList.remove("hidden");
+      }
       function renderAnalysisHistory() {
         const host = $("analysisHistory");
         host.replaceChildren();
@@ -1835,6 +1900,8 @@
           audioSignature = state.audioSignature || "";
           $("editor").value = state.text || "";
           $("original").value = state.original || "";
+          state.transcriptSegments = Array.isArray(state.transcriptSegments) ? state.transcriptSegments : [];
+          renderTimestampSegments(state.transcriptSegments);
           const s = state.settings || {};
           $("cloudProvider").value =
             (r.keySet ? r.keyProvider : s.provider) || "openai";
@@ -1853,7 +1920,7 @@
           }
           if (r.shared) {
             if (/^https:\/\//i.test(r.shared.trim()))
-              $("url").value = r.shared.trim();
+              receiveSharedUrl(r.shared);
             else {
               snapshot("Antes de importar texto compartido");
               $("editor").value = r.shared;
@@ -1865,6 +1932,8 @@
             $("clearFile").classList.remove("hidden");
           }
           if (r.audio) $("audioCard").classList.remove("hidden");
+          if (r.ui && typeof r.ui.keepImported === "boolean") $("keepImported").checked = r.ui.keepImported;
+          if (r.keptImport) { $("saveImported").classList.remove("hidden"); $("deleteImported").classList.remove("hidden"); $("saveImported").textContent = "Guardar copia conservada: " + (r.keptName || "archivo original"); }
           $("keyStatus").textContent = keySet
             ? "Clave de " + providerName(r.keyProvider || s.provider) + " configurada · se usa al pulsar una función conectada"
             : "Sin clave configurada";
@@ -1885,6 +1954,15 @@
       }
       for (const b of document.querySelectorAll("nav button"))
         b.onclick = () => tab(b.dataset.tab);
+      $("url").addEventListener("input", () => {
+        if (selected) {
+          selected = false;
+          native("clearFile").catch(() => {});
+          $("clearFile").classList.add("hidden");
+          $("fileName").textContent = "Enlace listo para importar";
+        }
+        schedule();
+      });
       $("editor").oninput = schedule;
       for (const id of [
         "apiCompany",
@@ -2004,11 +2082,14 @@
             consent: settings().consent,
             model: settings().transcribeModel,
             url: $("url").value.trim(),
+            keepImported: $("keepImported").checked,
           });
           if (typeof r.text !== "string" || !r.text.trim())
             throw new Error("No se detectó voz. Tu texto actual se conserva.");
           snapshot("Antes de nueva transcripción");
           state.original = r.text;
+          state.transcriptSegments = Array.isArray(r.segments) ? r.segments : [];
+          renderTimestampSegments(state.transcriptSegments);
           $("original").value = r.text;
           $("editor").value = r.text;
           snapshot("Transcripción original");
@@ -2028,8 +2109,12 @@
           }
           updateCounts();
           updateStale();
+          if (r.keptImport) { $("saveImported").classList.remove("hidden"); $("deleteImported").classList.remove("hidden"); $("saveImported").textContent = "Guardar copia conservada: " + (r.keptName || "archivo original"); notify("Transcripción lista. El archivo original quedó conservado dentro de Transcriptor."); }
+          else { $("saveImported").classList.add("hidden"); $("deleteImported").classList.add("hidden"); }
           await persist();
         });
+      $("saveImported").onclick = () => native("exportImport").then((r) => { if (r.saved) notify("Copia original guardada en el teléfono."); }).catch((e) => notify(e.message));
+      $("deleteImported").onclick = async () => { if (!(await confirmation("Eliminar copia conservada", "Se eliminarán las copias originales que Transcriptor conserva en el almacenamiento privado de esta app. Los textos transcritos no se modificarán."))) return; try { const r = await native("deleteImported"); $("saveImported").classList.add("hidden"); $("deleteImported").classList.add("hidden"); notify(r.deleted ? "Copia(s) conservada(s) eliminada(s)." : "No había copias para eliminar."); } catch (e) { notify(e.message); } };
       $("copy").onclick = () =>
         native("copy", { text: $("editor").value })
           .then(() => notify("Texto copiado"))
@@ -2070,6 +2155,8 @@
           $("projectName").value = "";
           $("editor").value = "";
           state.original = "";
+          state.transcriptSegments = [];
+          renderTimestampSegments([]);
           $("original").value = "";
           proposal = null;
           $("proposal").classList.add("hidden");
