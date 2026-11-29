@@ -1,4 +1,5 @@
 name: Android URL import checks
+# Build grouped Android test APK after import-flow changes.
 
 on:
   push:
