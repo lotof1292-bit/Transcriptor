@@ -505,6 +505,7 @@
           <label class="check"><input type="checkbox" id="keepImported" />Conservar una copia del archivo original en Transcriptor después de transcribir</label>
           <p class="hint">Desactivado: elimina los temporales al terminar. Activado: conserva el original en el almacenamiento privado de la app; puedes exportarlo al teléfono.</p>
           <button id="saveImported" class="small ghost hidden" style="width:100%">Guardar copia conservada en el teléfono</button>
+          <button id="deleteImported" class="small ghost hidden" style="width:100%">Eliminar copia conservada de Transcriptor</button>
           <button id="transcribe" class="lime" style="width: 100%">
             PRO · Transcribir enlace o archivo</button
           ><label class="check"
@@ -1899,7 +1900,7 @@
           }
           if (r.audio) $("audioCard").classList.remove("hidden");
           if (r.ui && typeof r.ui.keepImported === "boolean") $("keepImported").checked = r.ui.keepImported;
-          if (r.keptImport) { $("saveImported").classList.remove("hidden"); $("saveImported").textContent = "Guardar copia conservada: " + (r.keptName || "archivo original"); }
+          if (r.keptImport) { $("saveImported").classList.remove("hidden"); $("deleteImported").classList.remove("hidden"); $("saveImported").textContent = "Guardar copia conservada: " + (r.keptName || "archivo original"); }
           $("keyStatus").textContent = keySet
             ? "Clave de " + providerName(r.keyProvider || s.provider) + " configurada · se usa al pulsar una función conectada"
             : "Sin clave configurada";
@@ -2073,11 +2074,12 @@
           }
           updateCounts();
           updateStale();
-          if (r.keptImport) { $("saveImported").classList.remove("hidden"); $("saveImported").textContent = "Guardar copia conservada: " + (r.keptName || "archivo original"); notify("Transcripción lista. El archivo original quedó conservado dentro de Transcriptor."); }
-          else { $("saveImported").classList.add("hidden"); }
+          if (r.keptImport) { $("saveImported").classList.remove("hidden"); $("deleteImported").classList.remove("hidden"); $("saveImported").textContent = "Guardar copia conservada: " + (r.keptName || "archivo original"); notify("Transcripción lista. El archivo original quedó conservado dentro de Transcriptor."); }
+          else { $("saveImported").classList.add("hidden"); $("deleteImported").classList.add("hidden"); }
           await persist();
         });
       $("saveImported").onclick = () => native("exportImport").then((r) => { if (r.saved) notify("Copia original guardada en el teléfono."); }).catch((e) => notify(e.message));
+      $("deleteImported").onclick = async () => { if (!(await confirmation("Eliminar copia conservada", "Se eliminarán las copias originales que Transcriptor conserva en el almacenamiento privado de esta app. Los textos transcritos no se modificarán."))) return; try { const r = await native("deleteImported"); $("saveImported").classList.add("hidden"); $("deleteImported").classList.add("hidden"); notify(r.deleted ? "Copia(s) conservada(s) eliminada(s)." : "No había copias para eliminar."); } catch (e) { notify(e.message); } };
       $("copy").onclick = () =>
         native("copy", { text: $("editor").value })
           .then(() => notify("Texto copiado"))
