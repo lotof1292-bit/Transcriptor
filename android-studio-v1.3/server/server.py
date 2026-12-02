@@ -185,9 +185,20 @@ def get_model(mode):
         torch.cuda.empty_cache()
     pack_key = 'voice-design' if mode == 'design' else 'clone-base'
     pack_path = voice_library.pack_path(pack_key)
-    model_id = str(pack_path) if pack_path.is_dir() and any(pack_path.rglob('*.safetensors')) else (
-        'Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign' if mode == 'design'
-        else os.environ.get('STUDIO_CLONE_MODEL', 'Qwen/Qwen3-TTS-12Hz-0.6B-Base'))
+    repo_id = ('Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign' if mode == 'design'
+               else os.environ.get('STUDIO_CLONE_MODEL', 'Qwen/Qwen3-TTS-12Hz-0.6B-Base'))
+    if pack_path.is_dir() and any(pack_path.rglob('*.safetensors')):
+        model_id = str(pack_path)
+    elif Path(repo_id).is_dir():
+        model_id = repo_id
+    else:
+        # Never start a multi-GB download as a side effect of pressing Generate.
+        # The user downloads packs explicitly from the voice library.
+        try:
+            from huggingface_hub import snapshot_download
+            model_id = snapshot_download(repo_id=repo_id, local_files_only=True)
+        except Exception as exc:
+            raise RuntimeError('El modelo no está descargado. Abre Biblioteca local de voces y pulsa Descargar antes de generar sin conexión.') from exc
     device = os.environ.get('STUDIO_DEVICE', 'cuda:0' if torch.cuda.is_available() else 'cpu')
     loaded_model = Qwen3TTSModel.from_pretrained(
         model_id, device_map=device,
