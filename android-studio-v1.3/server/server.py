@@ -248,6 +248,31 @@ def create_voice_profile(data: VoiceProfileInput, authorization: str | None = He
         raise HTTPException(400, 'No se pudo leer el audio. Usa WAV o FLAC compatible.') from exc
 
 
+@app.post('/voices/profiles/{profile_id}/samples')
+def add_voice_profile_sample(profile_id: str, data: VoiceSampleInput, authorization: str | None = Header(None)):
+    authorize(authorization)
+    try:
+        import soundfile as sf
+        raw = base64.b64decode(data.audio_base64, validate=True)
+        if not raw or len(raw) > 8 * 1024 * 1024:
+            raise ValueError('La muestra debe ocupar como máximo 8 MB.')
+        audio, rate = sf.read(io.BytesIO(raw), dtype='float32', always_2d=True)
+        duration = len(audio) / rate
+        if not 3 <= duration <= 30:
+            raise ValueError('La muestra debe durar entre 3 y 30 segundos.')
+        return voice_library.add_sample(profile_id, {
+            'audio_base64': data.audio_base64,
+            'duration_seconds': round(duration, 3),
+            'reference_text': data.reference_text,
+        })
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(400, 'No se pudo leer el audio. Usa WAV o FLAC compatible.') from exc
+
+
 @app.delete('/voices/profiles/{profile_id}')
 def delete_voice_profile(profile_id: str, authorization: str | None = Header(None)):
     authorize(authorization)
