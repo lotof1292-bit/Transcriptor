@@ -44,7 +44,7 @@ El modo offline impide nuevas descargas desde Hugging Face. La primera descarga 
 
 API autenticada del servidor: `GET /voices/catalog`, `GET /voices/profiles`, `POST /voices/profiles`, `POST /voices/profiles/{id}/samples`, `DELETE /voices/profiles/{id}`, `POST /voices/models/{pack_key}/download`. La generación existente `POST /synthesize` acepta `profile_id` y `sample_index` para reutilizar una muestra guardada. Todos los endpoints requieren el token Bearer del servidor.
 
-La clonación solo debe utilizar grabaciones propias o voces para las que se tenga autorización. La app pide confirmación antes de guardar el perfil. El usuario puede borrar perfiles desde la carpeta local del servidor; el administrador visual de eliminación se añadirá en una siguiente iteración.
+La clonación solo debe utilizar grabaciones propias o voces para las que se tenga autorización. La app pide confirmación antes de guardar el perfil. El usuario puede borrar perfiles y todas sus muestras desde la propia biblioteca de voces.
 
 ## Importación temporal de enlaces en Android
 
