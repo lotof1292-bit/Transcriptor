@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - master
+      - feature/android-importacion-url
     paths:
       - "android-studio-v1.3/**"
       - ".github/workflows/android-import-checks.yml"
