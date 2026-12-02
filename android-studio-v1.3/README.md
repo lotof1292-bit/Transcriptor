@@ -28,6 +28,24 @@ Configuración del servidor: `STUDIO_TEXT_MODEL` (por defecto `qwen3:4b`, previa
 
 El servidor procesa una tarea pesada a la vez. Descarga las voces Qwen de memoria antes de pasar a texto o transcripción, y pide a Ollama liberar su modelo al terminar cada consulta. Eso reduce coexistencia de modelos; puede aumentar los tiempos de carga. No se garantiza que todos los modelos quepan en una PC concreta.
 
+## Biblioteca de voces local y clonación reutilizable
+
+La sección Voz incluye una biblioteca que consulta el servidor propio. El usuario puede descargar por separado los paquetes Qwen de clonación (0.6B Base) y diseño de voz (1.7B VoiceDesign), guardar perfiles con hasta cinco muestras de audio y seleccionar cuál usar al generar. Cada muestra debe ser WAV o FLAC compatible con SoundFile, durar entre 3 y 30 segundos y ocupar como máximo 8 MB. La app permite guardar una primera muestra y añadir otras al perfil; el motor Qwen actual utiliza una muestra seleccionada por generación, no combina automáticamente todas las muestras.
+
+Los paquetes se descargan solo cuando el usuario pulsa «Descargar» en la biblioteca. Se almacenan en `STUDIO_VOICE_HOME/models`; por defecto, `~/.transcriptor/voices/models`. Los perfiles y sus audios se guardan en `STUDIO_VOICE_HOME/profiles`; por defecto, `~/.transcriptor/voices/profiles`. No se suben a servicios externos. Protege el equipo y la carpeta porque contienen grabaciones personales.
+
+Para utilizarlo sin Internet:
+1. Conecta el servidor a Internet una vez y descarga desde la biblioteca los paquetes que vayas a utilizar.
+2. Espera a que el estado de cada paquete indique «Descargado».
+3. Mantén los modelos y perfiles en el almacenamiento local del servidor y configura `STUDIO_OFFLINE=1`.
+4. Conecta el Android al servidor por la misma red local. La generación no necesita Internet, pero sí comunicación local entre el teléfono y el servidor.
+
+El modo offline impide nuevas descargas desde Hugging Face. La primera descarga requiere Internet. Si el teléfono no puede comunicarse con el servidor local (por ejemplo, está fuera de la red Wi-Fi), la app Android no podrá generar con Qwen en esta versión; el procesamiento autónomo dentro del propio teléfono es un hito posterior.
+
+API autenticada del servidor: `GET /voices/catalog`, `GET /voices/profiles`, `POST /voices/profiles`, `POST /voices/profiles/{id}/samples`, `DELETE /voices/profiles/{id}`, `POST /voices/models/{pack_key}/download`. La generación existente `POST /synthesize` acepta `profile_id` y `sample_index` para reutilizar una muestra guardada. Todos los endpoints requieren el token Bearer del servidor.
+
+La clonación solo debe utilizar grabaciones propias o voces para las que se tenga autorización. La app pide confirmación antes de guardar el perfil. El usuario puede borrar perfiles desde la carpeta local del servidor; el administrador visual de eliminación se añadirá en una siguiente iteración.
+
 ## Importación temporal de enlaces en Android
 
 En Premium, el campo de enlace acepta URLs públicas de YouTube y Facebook. También puede recibirlas desde el menú Compartir de Android, incluso si Transcriptor ya está abierto. El usuario pega o comparte el enlace y pulsa Transcribir; la app solicita al servidor propio autenticado la descarga del mejor flujo de audio disponible, sin guardar el video en la galería.
@@ -52,6 +70,7 @@ Solo se admiten enlaces HTTPS públicos de YouTube y Facebook. Videos privados, 
 - Voz Android: seleccionar voces instaladas, velocidad, tono y exportación WAV.
 - Voz OpenAI: instrucciones de estilo, acento y emoción; audio WAV unido por segmentos.
 - Cliente Qwen y servidor Python para diseñar/clonar voces en un equipo propio.
+- Biblioteca local de paquetes Qwen descargables y perfiles de clonación persistentes con hasta cinco muestras de audio; generación por muestra seleccionada y modo sin conexión tras la descarga inicial.
 - Aviso inicial de uso responsable y declaración de permiso al usar clonación.
 
 ## Uso inicial
