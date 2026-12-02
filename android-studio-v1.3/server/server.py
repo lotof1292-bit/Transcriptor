@@ -185,8 +185,6 @@ def get_model(mode):
     model_id = str(pack_path) if pack_path.is_dir() and any(pack_path.rglob('*.safetensors')) else (
         'Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign' if mode == 'design'
         else os.environ.get('STUDIO_CLONE_MODEL', 'Qwen/Qwen3-TTS-12Hz-0.6B-Base'))
-    if os.environ.get('STUDIO_OFFLINE') == '1' and not Path(model_id).is_dir():
-        raise RuntimeError('El modelo de voz no está descargado. Conéctate y descárgalo desde la biblioteca antes de activar el modo sin conexión.')
     device = os.environ.get('STUDIO_DEVICE', 'cuda:0' if torch.cuda.is_available() else 'cpu')
     loaded_model = Qwen3TTSModel.from_pretrained(
         model_id, device_map=device,
