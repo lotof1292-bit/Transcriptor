@@ -1,6 +1,6 @@
 """Servidor Qwen para Transcriptor Studio. Ejecutar un solo worker."""
 from __future__ import annotations
-import base64, gc, io, os, secrets, threading, shutil, socket, tempfile
+import base64, gc, io, os, secrets, threading, shutil, socket, tempfile, sys
 from typing import Literal
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -9,6 +9,9 @@ from fastapi.responses import FileResponse
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+SERVER_DIR = str(Path(__file__).resolve().parent)
+if SERVER_DIR not in sys.path:
+    sys.path.insert(0, SERVER_DIR)
 from voice_library import VoiceLibrary, VOICE_PACKS
 
 if os.environ.get('STUDIO_OFFLINE') == '1':
