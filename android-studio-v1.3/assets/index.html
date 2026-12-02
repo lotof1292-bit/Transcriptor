@@ -835,6 +835,9 @@
               <hr style="border:0;border-top:1px solid var(--line);margin:14px 0" />
               <label>Perfiles de voz guardados</label>
               <select id="savedVoiceProfile"><option value="">Usar audio seleccionado ahora</option></select>
+              <label>Muestra del perfil</label>
+              <select id="savedVoiceSample"><option value="0">Muestra 1</option></select>
+              <button id="addVoiceSample" class="ghost" style="width:100%">Agregar otra muestra al perfil seleccionado</button>
               <label>Nombre para guardar esta voz</label>
               <input id="voiceProfileName" maxlength="80" placeholder="Ej.: Mi voz narradora" />
               <button id="saveVoiceProfile" class="lime" style="width:100%">Guardar muestra como perfil reutilizable</button>
@@ -1126,6 +1129,7 @@
     <script>
       "use strict";
       const $ = (id) => document.getElementById(id);
+      let voiceCatalogCache = null;
       let pending = {},
         serial = 0,
         job = false,
@@ -2455,6 +2459,7 @@
         if (!$("qwenServer").value.trim() || !$("qwenKey").value.trim())
           throw new Error("Configura primero la dirección y el token del servidor.");
         const data = await native("voiceCatalog", route());
+        voiceCatalogCache = data;
         const select = $("savedVoiceProfile");
         const current = select.value;
         select.innerHTML = '<option value="">Usar audio seleccionado ahora</option>';
@@ -2493,8 +2498,37 @@
           list.appendChild(row);
         });
       }
+      function refreshVoiceSamples() {
+        const profile = (voiceCatalogCache?.profiles || []).find((item) => item.id === $("savedVoiceProfile").value);
+        const sampleSelect = $("savedVoiceSample");
+        sampleSelect.replaceChildren();
+        (profile?.samples || [{ index: 0 }]).forEach((sample) => {
+          const option = document.createElement("option");
+          option.value = String(sample.index);
+          option.textContent = "Muestra " + (sample.index + 1) + (sample.duration_seconds ? " · " + sample.duration_seconds + " s" : "");
+          sampleSelect.appendChild(option);
+        });
+      }
+      $("savedVoiceProfile").onchange = refreshVoiceSamples;
+      $("addVoiceSample").onclick = () =>
+        task("Agregando muestra al perfil…", async () => {
+          requirePremiumUI();
+          const profileId = $("savedVoiceProfile").value;
+          if (!profileId) throw new Error("Selecciona primero un perfil guardado.");
+          if (!$("voicePermission").checked) throw new Error("Confirma que tienes permiso para usar esta voz.");
+          await native("addVoiceSample", {
+            ...route(), profileId, referenceText: $("referenceText").value,
+          });
+          notify("Muestra agregada al perfil.");
+          await refreshVoiceLibrary();
+          $("savedVoiceProfile").value = profileId;
+          refreshVoiceSamples();
+        });
       $("refreshVoiceLibrary").onclick = () =>
-        task("Consultando biblioteca local…", refreshVoiceLibrary);
+        task("Consultando biblioteca local…", async () => {
+          await refreshVoiceLibrary();
+          refreshVoiceSamples();
+        });
       $("saveVoiceProfile").onclick = () =>
         task("Guardando perfil de voz…", async () => {
           requirePremiumUI();
@@ -2557,7 +2591,7 @@
               description: $("qwenDescription").value,
               referenceText: $("referenceText").value,
               profileId: $("savedVoiceProfile").value,
-              sampleIndex: 0,
+              sampleIndex: Number($("savedVoiceSample").value || 0),
             },
           );
           if (r.audio) {
