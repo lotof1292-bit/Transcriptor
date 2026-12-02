@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from voice_library import VoiceLibrary, VOICE_PACKS
 
 if os.environ.get('STUDIO_OFFLINE') == '1':
     os.environ['HF_HUB_OFFLINE'] = '1'
@@ -20,6 +21,7 @@ app = FastAPI(title='Transcriptor Studio · Servidor local', docs_url=None, redo
 lock = threading.Lock()
 loaded_model = None
 loaded_mode = None
+voice_library = VoiceLibrary()
 
 class Speech(BaseModel):
     mode: Literal['design', 'clone']
@@ -28,8 +30,21 @@ class Speech(BaseModel):
     description: str = Field(default='', max_length=3000)
     reference_audio: str = Field(default='', max_length=11200000)
     reference_text: str = Field(default='', max_length=5000)
+    profile_id: str = Field(default='', max_length=32)
+    sample_index: int = Field(default=0, ge=0, le=4)
     speed: float = Field(default=1, ge=0.5, le=2)
     pause_ms: int = Field(default=250, ge=0, le=1500)
+
+class VoiceSampleInput(BaseModel):
+    audio_base64: str = Field(min_length=1, max_length=11200000)
+    reference_text: str = Field(default='', max_length=5000)
+
+
+class VoiceProfileInput(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    samples: list[VoiceSampleInput] = Field(min_length=1, max_length=5)
+    authorized: bool = False
+
 
 def authorize(header: str | None):
     if not header or not secrets.compare_digest(header, 'Bearer ' + TOKEN):
@@ -165,8 +180,13 @@ def get_model(mode):
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
-    model_id = ('Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign' if mode == 'design'
-                else os.environ.get('STUDIO_CLONE_MODEL', 'Qwen/Qwen3-TTS-12Hz-0.6B-Base'))
+    pack_key = 'voice-design' if mode == 'design' else 'clone-base'
+    pack_path = voice_library.pack_path(pack_key)
+    model_id = str(pack_path) if pack_path.is_dir() and any(pack_path.rglob('*.safetensors')) else (
+        'Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign' if mode == 'design'
+        else os.environ.get('STUDIO_CLONE_MODEL', 'Qwen/Qwen3-TTS-12Hz-0.6B-Base'))
+    if os.environ.get('STUDIO_OFFLINE') == '1' and not Path(model_id).is_dir():
+        raise RuntimeError('El modelo de voz no está descargado. Conéctate y descárgalo desde la biblioteca antes de activar el modo sin conexión.')
     device = os.environ.get('STUDIO_DEVICE', 'cuda:0' if torch.cuda.is_available() else 'cpu')
     loaded_model = Qwen3TTSModel.from_pretrained(
         model_id, device_map=device,
@@ -188,6 +208,87 @@ def chunks(text, limit=600):
         result.append(text)
     return result
 
+@app.get('/voices/catalog')
+def voices_catalog(authorization: str | None = Header(None)):
+    authorize(authorization)
+    return {'offline': os.environ.get('STUDIO_OFFLINE') == '1',
+            'profiles': voice_library.list_profiles(),
+            'packs': voice_library.pack_status()}
+
+
+@app.get('/voices/profiles')
+def list_voice_profiles(authorization: str | None = Header(None)):
+    authorize(authorization)
+    return {'profiles': voice_library.list_profiles()}
+
+
+@app.post('/voices/profiles')
+def create_voice_profile(data: VoiceProfileInput, authorization: str | None = Header(None)):
+    authorize(authorization)
+    if not data.authorized:
+        raise HTTPException(400, 'Confirma que tienes permiso para guardar y utilizar esta voz.')
+    try:
+        import soundfile as sf
+        checked = []
+        for sample in data.samples:
+            raw = base64.b64decode(sample.audio_base64, validate=True)
+            if not raw or len(raw) > 8 * 1024 * 1024:
+                raise ValueError('Cada audio debe ocupar como máximo 8 MB.')
+            audio, rate = sf.read(io.BytesIO(raw), dtype='float32', always_2d=True)
+            duration = len(audio) / rate
+            if not 3 <= duration <= 30:
+                raise ValueError('Cada muestra debe durar entre 3 y 30 segundos.')
+            checked.append({'audio_base64': sample.audio_base64,
+                            'duration_seconds': round(duration, 3),
+                            'reference_text': sample.reference_text})
+        return voice_library.create_profile(data.name, checked)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(400, 'No se pudo leer el audio. Usa WAV o FLAC compatible.') from exc
+
+
+@app.delete('/voices/profiles/{profile_id}')
+def delete_voice_profile(profile_id: str, authorization: str | None = Header(None)):
+    authorize(authorization)
+    try:
+        voice_library.delete_profile(profile_id)
+        return {'deleted': True, 'id': profile_id}
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.post('/voices/models/{pack_key}/download')
+def download_voice_pack(pack_key: str, authorization: str | None = Header(None)):
+    authorize(authorization)
+    if pack_key not in VOICE_PACKS:
+        raise HTTPException(404, 'Paquete de voz desconocido.')
+    if not lock.acquire(blocking=False):
+        raise HTTPException(429, 'El servidor está ocupado. Inténtalo después.')
+    try:
+        release_voice()
+        destination = voice_library.pack_path(pack_key)
+        destination.mkdir(parents=True, exist_ok=True)
+        from huggingface_hub import snapshot_download
+        offline = os.environ.get('STUDIO_OFFLINE') == '1'
+        try:
+            snapshot_download(
+                repo_id=VOICE_PACKS[pack_key]['repo_id'],
+                local_dir=str(destination),
+                local_files_only=offline,
+            )
+        except Exception as exc:
+            if offline:
+                raise HTTPException(409, 'El paquete no está completo en este dispositivo y el modo sin conexión impide descargarlo.') from exc
+            raise HTTPException(502, 'No se pudo descargar el paquete de voz: ' + str(exc)[:300]) from exc
+        status = next(item for item in voice_library.pack_status() if item['id'] == pack_key)
+        if not status['installed']:
+            raise HTTPException(502, 'La descarga terminó, pero no se encontraron los pesos del modelo.')
+        return {'downloaded': True, 'pack': status}
+    finally:
+        lock.release()
+
+
 @app.post('/synthesize')
 def synthesize(data: Speech, authorization: str | None = Header(None)):
     authorize(authorization)
@@ -203,7 +304,12 @@ def synthesize(data: Speech, authorization: str | None = Header(None)):
         prompt = None
         if data.mode == 'clone':
             try:
-                raw = base64.b64decode(data.reference_audio, validate=True)
+                if data.profile_id:
+                    raw, saved_reference_text = voice_library.get_sample(data.profile_id, data.sample_index)
+                    reference_text = data.reference_text.strip() or saved_reference_text
+                else:
+                    raw = base64.b64decode(data.reference_audio, validate=True)
+                    reference_text = data.reference_text.strip()
                 if len(raw) > 8 * 1024 * 1024:
                     raise ValueError('máximo 8 MB')
                 ref, rate = sf.read(io.BytesIO(raw), dtype='float32', always_2d=True)
@@ -212,11 +318,11 @@ def synthesize(data: Speech, authorization: str | None = Header(None)):
                     raise ValueError('la muestra debe durar de 3 a 30 segundos')
                 ref = ref.mean(axis=1)
             except Exception as exc:
-                raise HTTPException(400, 'Referencia inválida: usa WAV/FLAC/MP3 de 3–30 s; ' + str(exc)) from exc
+                raise HTTPException(400, 'Referencia inválida: selecciona una muestra WAV/FLAC de 3–30 s o crea un perfil válido. ' + str(exc)) from exc
             model = get_model(data.mode)
             prompt = model.create_voice_clone_prompt(
-                ref_audio=(ref, rate), ref_text=data.reference_text.strip() or None,
-                x_vector_only_mode=not bool(data.reference_text.strip()))
+                ref_audio=(ref, rate), ref_text=reference_text or None,
+                x_vector_only_mode=not bool(reference_text))
         elif not data.description.strip():
             raise HTTPException(400, 'Describe la voz que quieres crear')
         if model is None:
