@@ -1,7 +1,9 @@
 """Protocol tests only: Qwen inference is mocked, no model downloaded."""
-import os, sys, io, base64, importlib.util, types
+import os, sys, io, base64, importlib.util, types, tempfile
 from pathlib import Path
 os.environ['STUDIO_TOKEN'] = 'test-token-32-characters-long-abc'
+voice_test_dir = tempfile.TemporaryDirectory()
+os.environ['STUDIO_VOICE_HOME'] = voice_test_dir.name
 spec=importlib.util.spec_from_file_location('studio_server',Path(__file__).resolve().parents[1] / 'server' / 'server.py')
 m=importlib.util.module_from_spec(spec);sys.modules['studio_server']=m;spec.loader.exec_module(m)
 from fastapi.testclient import TestClient
@@ -32,13 +34,24 @@ b=io.BytesIO();sf.write(b,np.zeros(48000,dtype=np.float32),16000,format='WAV')
 ref=base64.b64encode(b.getvalue()).decode()
 r=c.post('/synthesize',headers=h,json={'mode':'clone','text':'Hola','reference_audio':ref,'reference_text':'Muestra de voz'})
 assert r.status_code==200 and r.content.startswith(b'RIFF'),r.text
+profile_response=c.post('/voices/profiles',headers=h,json={'name':'Voz de prueba','samples':[{'audio_base64':ref,'reference_text':'Muestra de voz'}],'authorized':True})
+assert profile_response.status_code==200,profile_response.text
+profile_id=profile_response.json()['id']
+assert c.get('/voices/profiles',headers=h).json()['profiles'][0]['sample_count']==1
+r=c.post('/voices/profiles/'+profile_id+'/samples',headers=h,json={'audio_base64':ref,'reference_text':'Segunda muestra'})
+assert r.status_code==200 and r.json()['sample_count']==2,r.text
+r=c.post('/synthesize',headers=h,json={'mode':'clone','text':'Hola desde perfil','profile_id':profile_id,'sample_index':1})
+assert r.status_code==200 and r.content.startswith(b'RIFF'),r.text
+assert c.delete('/voices/profiles/'+profile_id,headers=h).json()['deleted'] is True
+assert c.get('/voices/profiles',headers=h).json()['profiles']==[]
+assert c.post('/voices/profiles',headers=h,json={'name':'No autorizada','samples':[{'audio_base64':ref}],'authorized':False}).status_code==400
 assert c.post('/synthesize',headers=h,json={'mode':'clone','text':'Hola','reference_audio':'not-base64'}).status_code==400
 assert c.post('/synthesize',headers=h,json={'mode':'clone','text':'x'*12001}).status_code==422
 m.lock.acquire()
 try: assert c.post('/synthesize',headers=h,json={'mode':'design','text':'Hola','description':'voz'}).status_code==429
 finally:m.lock.release()
 assert ''.join(m.chunks('Uno. Dos. '+'Texto largo. '*200)) == 'Uno. Dos. '+'Texto largo. '*200
-print('PASS server contract: public liveness, protected health, design/clone WAV, invalid languages/audio/length, concurrency. Inference mocked.')
+print('PASS server contract: public liveness, protected health, design/clone WAV, reusable voice profiles with multiple samples, consent, invalid inputs and concurrency. Inference mocked.')
 
 # Local text endpoint: mock only the actual Ollama inference transport.
 class OllamaResult:
@@ -120,3 +133,5 @@ finally:
     m.socket.getaddrinfo=old_getaddrinfo
     sys.modules.pop('yt_dlp',None)
 print('PASS temporary URL import: authentication, domain allowlist, mocked downloader, file response and cleanup hook.')
+
+voice_test_dir.cleanup()

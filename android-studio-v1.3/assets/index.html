@@ -765,10 +765,11 @@
             </p>
           </div>
           <div id="qwenVoice" class="hidden">
-            <p class="notice warning">
-              Requiere instalar el servidor Qwen en tu PC. El motor no viene
-              dentro del APK. La primera generación descarga varios GB; CPU
-              puede tardar mucho.
+            <p class="notice">
+              La voz se procesa en tu servidor propio. Descarga los paquetes
+              desde la biblioteca cuando tengas Internet; después podrás generar
+              audio sin Internet si el servidor y sus modelos siguen disponibles
+              en tu red local o en el mismo dispositivo.
             </p>
             <button id="serverSettings" class="ghost">
               Configurar mi servidor en Ajustes</button
@@ -823,6 +824,25 @@
                 El clon hereda el carácter de la muestra. Esta modalidad no
                 ofrece instrucciones emocionales independientes.
               </p>
+            </div>
+            <div class="card" style="margin:14px 0;background:#f7faf8">
+              <div class="inline">
+                <h3 style="margin:0">Biblioteca local de voces</h3>
+                <button id="refreshVoiceLibrary" class="ghost">Actualizar</button>
+              </div>
+              <p class="hint">Los paquetes se descargan una vez al servidor. Los perfiles guardan las muestras de audio para reutilizarlas sin volver a seleccionarlas.</p>
+              <div id="voicePackList"><p class="hint">Conecta el servidor y pulsa Actualizar.</p></div>
+              <hr style="border:0;border-top:1px solid var(--line);margin:14px 0" />
+              <label>Perfiles de voz guardados</label>
+              <select id="savedVoiceProfile"><option value="">Usar audio seleccionado ahora</option></select>
+              <label>Muestra del perfil</label>
+              <select id="savedVoiceSample"><option value="0">Muestra 1</option></select>
+              <button id="addVoiceSample" class="ghost" style="width:100%">Agregar otra muestra al perfil seleccionado</button>
+              <button id="deleteVoiceProfile" class="ghost" style="width:100%;color:#9b2c2c">Eliminar perfil seleccionado</button>
+              <label>Nombre para guardar esta voz</label>
+              <input id="voiceProfileName" maxlength="80" placeholder="Ej.: Mi voz narradora" />
+              <button id="saveVoiceProfile" class="lime" style="width:100%">Guardar muestra como perfil reutilizable</button>
+              <p class="hint">Selecciona primero un audio de referencia de 3–30 segundos. El perfil se guarda en el servidor, no en la nube de Transcriptor. Puedes eliminarlo desde la administración del servidor.</p>
             </div>
             <button id="exportSource" class="ghost">
               Guardar servidor Qwen y código fuente ZIP
@@ -1110,6 +1130,7 @@
     <script>
       "use strict";
       const $ = (id) => document.getElementById(id);
+      let voiceCatalogCache = null;
       let pending = {},
         serial = 0,
         job = false,
@@ -2434,6 +2455,119 @@
           notify(e.message);
         }
       };
+      async function refreshVoiceLibrary() {
+        requirePremiumUI();
+        if (!$("qwenServer").value.trim() || !$("qwenKey").value.trim())
+          throw new Error("Configura primero la dirección y el token del servidor.");
+        const data = await native("voiceCatalog", route());
+        voiceCatalogCache = data;
+        const select = $("savedVoiceProfile");
+        const current = select.value;
+        select.innerHTML = '<option value="">Usar audio seleccionado ahora</option>';
+        (data.profiles || []).forEach((profile) => {
+          const option = document.createElement("option");
+          option.value = profile.id;
+          option.textContent = profile.name + " · " + profile.sample_count + " muestra(s)";
+          select.appendChild(option);
+        });
+        select.value = current;
+        const list = $("voicePackList");
+        list.replaceChildren();
+        (data.packs || []).forEach((pack) => {
+          const row = document.createElement("div");
+          row.className = "row";
+          row.style.margin = "10px 0";
+          const label = document.createElement("span");
+          label.style.flex = "1";
+          label.textContent = pack.name + " · " + (pack.installed ? "Descargado" : "Pendiente de descarga");
+          const action = document.createElement("button");
+          action.className = pack.installed ? "ghost" : "small";
+          action.textContent = pack.installed ? "Listo" : "Descargar";
+          action.disabled = !!pack.installed;
+          action.onclick = async () => {
+            action.disabled = true;
+            try {
+              await native("downloadVoicePack", { ...route(), packKey: pack.id });
+              notify("Paquete descargado y verificado.");
+              await refreshVoiceLibrary();
+            } catch (e) {
+              action.disabled = false;
+              notify(e.message);
+            }
+          };
+          row.append(label, action);
+          list.appendChild(row);
+        });
+      }
+      function refreshVoiceSamples() {
+        const profile = ((voiceCatalogCache && voiceCatalogCache.profiles) || []).find((item) => item.id === $("savedVoiceProfile").value);
+        const sampleSelect = $("savedVoiceSample");
+        sampleSelect.replaceChildren();
+        ((profile && profile.samples) || [{ index: 0 }]).forEach((sample) => {
+          const option = document.createElement("option");
+          option.value = String(sample.index);
+          option.textContent = "Muestra " + (sample.index + 1) + (sample.duration_seconds ? " · " + sample.duration_seconds + " s" : "");
+          sampleSelect.appendChild(option);
+        });
+      }
+      $("savedVoiceProfile").onchange = refreshVoiceSamples;
+      let pendingDeleteVoiceProfile = "";
+      $("deleteVoiceProfile").onclick = () =>
+        task("Eliminando perfil…", async () => {
+          requirePremiumUI();
+          const profileId = $("savedVoiceProfile").value;
+          if (!profileId) throw new Error("Selecciona primero un perfil guardado.");
+          if (pendingDeleteVoiceProfile !== profileId) {
+            pendingDeleteVoiceProfile = profileId;
+            $("deleteVoiceProfile").textContent = "Toca otra vez para confirmar el borrado";
+            notify("Pulsa de nuevo para confirmar que quieres borrar el perfil y sus audios.");
+            return;
+          }
+          pendingDeleteVoiceProfile = "";
+          $("deleteVoiceProfile").textContent = "Eliminar perfil seleccionado";
+          await native("deleteVoiceProfile", { ...route(), profileId });
+          notify("Perfil y muestras eliminados del servidor.");
+          await refreshVoiceLibrary();
+          refreshVoiceSamples();
+        });
+      $("addVoiceSample").onclick = () =>
+        task("Agregando muestra al perfil…", async () => {
+          requirePremiumUI();
+          const profileId = $("savedVoiceProfile").value;
+          if (!profileId) throw new Error("Selecciona primero un perfil guardado.");
+          if (!$("voicePermission").checked) throw new Error("Confirma que tienes permiso para usar esta voz.");
+          await native("addVoiceSample", {
+            ...route(), profileId, referenceText: $("referenceText").value,
+          });
+          notify("Muestra agregada al perfil.");
+          await refreshVoiceLibrary();
+          $("savedVoiceProfile").value = profileId;
+          refreshVoiceSamples();
+        });
+      $("refreshVoiceLibrary").onclick = () =>
+        task("Consultando biblioteca local…", async () => {
+          await refreshVoiceLibrary();
+          refreshVoiceSamples();
+        });
+      $("saveVoiceProfile").onclick = () =>
+        task("Guardando perfil de voz…", async () => {
+          requirePremiumUI();
+          if (!$("voicePermission").checked)
+            throw new Error("Confirma que tienes permiso para usar esta voz.");
+          const name = $("voiceProfileName").value.trim();
+          if (!name) throw new Error("Escribe un nombre para el perfil.");
+          const result = await native("saveVoiceProfile", {
+            ...route(),
+            name,
+            referenceText: $("referenceText").value,
+            authorized: true,
+          });
+          $("voiceProfileName").value = "";
+          notify("Perfil guardado en tu servidor.");
+          await refreshVoiceLibrary();
+          $("savedVoiceProfile").value = result.id;
+          refreshVoiceSamples();
+        });
       $("exportSource").onclick = () =>
         native("export", { kind: "source" })
           .then((r) => {
@@ -2477,6 +2611,8 @@
               language: $("qwenLanguage").value,
               description: $("qwenDescription").value,
               referenceText: $("referenceText").value,
+              profileId: $("savedVoiceProfile").value,
+              sampleIndex: Number($("savedVoiceSample").value || 0),
             },
           );
           if (r.audio) {
