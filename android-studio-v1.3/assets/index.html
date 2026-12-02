@@ -838,6 +838,7 @@
               <label>Muestra del perfil</label>
               <select id="savedVoiceSample"><option value="0">Muestra 1</option></select>
               <button id="addVoiceSample" class="ghost" style="width:100%">Agregar otra muestra al perfil seleccionado</button>
+              <button id="deleteVoiceProfile" class="ghost" style="width:100%;color:#9b2c2c">Eliminar perfil seleccionado</button>
               <label>Nombre para guardar esta voz</label>
               <input id="voiceProfileName" maxlength="80" placeholder="Ej.: Mi voz narradora" />
               <button id="saveVoiceProfile" class="lime" style="width:100%">Guardar muestra como perfil reutilizable</button>
@@ -2510,6 +2511,18 @@
         });
       }
       $("savedVoiceProfile").onchange = refreshVoiceSamples;
+      $("deleteVoiceProfile").onclick = () =>
+        task("Eliminando perfil…", async () => {
+          requirePremiumUI();
+          const profileId = $("savedVoiceProfile").value;
+          if (!profileId) throw new Error("Selecciona primero un perfil guardado.");
+          const ok = window.confirm("¿Eliminar este perfil y todas sus muestras del servidor?");
+          if (!ok) return;
+          await native("deleteVoiceProfile", { ...route(), profileId });
+          notify("Perfil y muestras eliminados del servidor.");
+          await refreshVoiceLibrary();
+          refreshVoiceSamples();
+        });
       $("addVoiceSample").onclick = () =>
         task("Agregando muestra al perfil…", async () => {
           requirePremiumUI();
