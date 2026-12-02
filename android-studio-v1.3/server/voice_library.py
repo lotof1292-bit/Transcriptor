@@ -123,6 +123,28 @@ class VoiceLibrary:
         raw = (metadata_path.parent / item["file"]).read_bytes()
         return raw, item.get("reference_text", "")
 
+    def add_sample(self, profile_id: str, sample: dict[str, Any]) -> dict[str, Any]:
+        metadata_path = self._metadata_path(profile_id)
+        if not metadata_path.is_file():
+            raise FileNotFoundError("No existe ese perfil de voz")
+        data = json.loads(metadata_path.read_text(encoding="utf-8"))
+        samples = data.get("samples", [])
+        if len(samples) >= 5:
+            raise ValueError("Cada perfil admite hasta 5 muestras")
+        raw = base64.b64decode(sample["audio_base64"], validate=True)
+        if not raw or len(raw) > 8 * 1024 * 1024:
+            raise ValueError("La muestra debe ocupar como máximo 8 MB")
+        filename = f"sample-{len(samples) + 1}.audio"
+        (metadata_path.parent / filename).write_bytes(raw)
+        samples.append({
+            "file": filename,
+            "duration_seconds": float(sample["duration_seconds"]),
+            "reference_text": str(sample.get("reference_text", ""))[:5000],
+        })
+        data["samples"] = samples
+        self._write_json(metadata_path, data)
+        return {"id": profile_id, "sample_count": len(samples)}
+
     def delete_profile(self, profile_id: str) -> None:
         metadata_path = self._metadata_path(profile_id)
         if not metadata_path.is_file():
