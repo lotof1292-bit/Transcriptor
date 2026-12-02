@@ -2499,7 +2499,7 @@
         });
       }
       function refreshVoiceSamples() {
-        const profile = (voiceCatalogCache?.profiles || []).find((item) => item.id === $("savedVoiceProfile").value);
+        const profile = ((voiceCatalogCache && voiceCatalogCache.profiles) || []).find((item) => item.id === $("savedVoiceProfile").value);
         const sampleSelect = $("savedVoiceSample");
         sampleSelect.replaceChildren();
         (profile?.samples || [{ index: 0 }]).forEach((sample) => {
@@ -2546,6 +2546,7 @@
           notify("Perfil guardado en tu servidor.");
           await refreshVoiceLibrary();
           $("savedVoiceProfile").value = result.id;
+          refreshVoiceSamples();
         });
       $("exportSource").onclick = () =>
         native("export", { kind: "source" })
