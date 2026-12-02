@@ -2503,7 +2503,7 @@
         const profile = ((voiceCatalogCache && voiceCatalogCache.profiles) || []).find((item) => item.id === $("savedVoiceProfile").value);
         const sampleSelect = $("savedVoiceSample");
         sampleSelect.replaceChildren();
-        (profile?.samples || [{ index: 0 }]).forEach((sample) => {
+        ((profile && profile.samples) || [{ index: 0 }]).forEach((sample) => {
           const option = document.createElement("option");
           option.value = String(sample.index);
           option.textContent = "Muestra " + (sample.index + 1) + (sample.duration_seconds ? " · " + sample.duration_seconds + " s" : "");
@@ -2511,13 +2511,20 @@
         });
       }
       $("savedVoiceProfile").onchange = refreshVoiceSamples;
+      let pendingDeleteVoiceProfile = "";
       $("deleteVoiceProfile").onclick = () =>
         task("Eliminando perfil…", async () => {
           requirePremiumUI();
           const profileId = $("savedVoiceProfile").value;
           if (!profileId) throw new Error("Selecciona primero un perfil guardado.");
-          const ok = window.confirm("¿Eliminar este perfil y todas sus muestras del servidor?");
-          if (!ok) return;
+          if (pendingDeleteVoiceProfile !== profileId) {
+            pendingDeleteVoiceProfile = profileId;
+            $("deleteVoiceProfile").textContent = "Toca otra vez para confirmar el borrado";
+            notify("Pulsa de nuevo para confirmar que quieres borrar el perfil y sus audios.");
+            return;
+          }
+          pendingDeleteVoiceProfile = "";
+          $("deleteVoiceProfile").textContent = "Eliminar perfil seleccionado";
           await native("deleteVoiceProfile", { ...route(), profileId });
           notify("Perfil y muestras eliminados del servidor.");
           await refreshVoiceLibrary();
