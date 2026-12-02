@@ -34,6 +34,8 @@ La sección Voz incluye una biblioteca que consulta el servidor propio. El usuar
 
 Los paquetes se descargan solo cuando el usuario pulsa «Descargar» en la biblioteca. Se almacenan en `STUDIO_VOICE_HOME/models`; por defecto, `~/.transcriptor/voices/models`. Los perfiles y sus audios se guardan en `STUDIO_VOICE_HOME/profiles`; por defecto, `~/.transcriptor/voices/profiles`. No se suben a servicios externos. Protege el equipo y la carpeta porque contienen grabaciones personales.
 
+En Windows, después de preparar dependencias, Ollama y los modelos, abre PowerShell en la carpeta del servidor y ejecuta `$env:STUDIO_OFFLINE='1'` antes de `./start-windows.ps1`. El script omite la instalación por red y no ejecuta `ollama pull`; comprueba que las dependencias y el modelo local estén disponibles.
+
 Para utilizarlo sin Internet:
 1. Conecta el servidor a Internet una vez y descarga desde la biblioteca los paquetes que vayas a utilizar.
 2. Espera a que el estado de cada paquete indique «Descargado».
